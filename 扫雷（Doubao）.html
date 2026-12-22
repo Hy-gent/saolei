@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扫雷</title>
+<style>
+  /* ============ 全局 ============ */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #dfe4ea 0%, #c9d0d9 100%);
+    font-family: Tahoma, "Segoe UI", "Microsoft Sans Serif", Arial, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button { font-family: inherit; }
+
+  /* ============ 经典窗口 ============ */
+  .win {
+    position: relative;
+    background: #c0c0c0;
+    border: 3px outset #c0c0c0;
+    margin: 24px auto;
+    padding: 0;
+    box-shadow: 4px 4px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  /* 标题栏（XP 风格） */
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 8px;
+    background: linear-gradient(90deg, #0a246a 0%, #3a6fe8 55%, #a6caf0 100%);
+    color: #fff;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .titlebar svg { display: block; }
+
+  /* 菜单栏 */
+  .menubar {
+    display: flex;
+    gap: 2px;
+    padding: 1px 2px;
+    background: #c0c0c0;
+    border-bottom: 1px solid #7b7b7b;
+  }
+  .menu { position: relative; }
+  .menu-btn {
+    background: transparent;
+    border: none;
+    font-size: 11px;
+    padding: 3px 8px;
+    cursor: default;
+    color: #000;
+  }
+  .menu-btn:hover, .menu-btn.open { background: #0a246a; color: #fff; }
+  .menu-pop {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 30;
+    display: none;
+    min-width: 160px;
+    padding: 3px 0;
+    background: #c0c0c0;
+    border: 1px solid #808080;
+    box-shadow: 3px 3px 5px rgba(0, 0, 0, 0.35);
+  }
+  .menu-pop.open { display: block; }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    text-align: left;
+    font-size: 11px;
+    padding: 4px 10px;
+    background: transparent;
+    border: none;
+    color: #000;
+    cursor: default;
+  }
+  .menu-item:hover { background: #0a246a; color: #fff; }
+  .menu-item .chk { width: 13px; display: inline-flex; flex: none; }
+  .menu-item .short { margin-left: auto; color: #808080; }
+  .menu-item:hover .short { color: #c8d8ff; }
+  .menu-sep { height: 1px; margin: 3px 2px; background: #808080; }
+
+  /* 状态条（雷数 | 笑脸 | 计时） */
+  .statusbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    background: #c0c0c0;
+  }
+  .statusbar .spacer { flex: 1; }
+  .led {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 5px;
+    background: #000;
+    border: 3px inset #c0c0c0;
+    min-width: 92px;
+    height: 40px;
+  }
+  .led svg { height: 26px; width: auto; display: block; }
+  .face {
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #c0c0c0;
+    border: 3px outset #c0c0c0;
+    cursor: default;
+    padding: 0;
+  }
+  .face:active { border-style: inset; }
+  .status-btn {
+    height: 44px;
+    min-width: 56px;
+    padding: 0 12px;
+    background: #c0c0c0;
+    border: 3px outset #c0c0c0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #000;
+    cursor: default;
+    font-family: inherit;
+  }
+  .status-btn:active { border-style: inset; }
+
+  /* 棋盘 */
+  .board-wrap {
+    position: relative;
+    margin: 6px;
+    padding: 0;
+    background: #c0c0c0;
+    border: 3px inset #c0c0c0;
+    overflow: auto;
+    max-width: calc(100vw - 48px);
+  }
+  .pause-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(192, 192, 192, 0.92);
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .pause-overlay.open { display: flex; }
+  .pause-box { text-align: center; }
+  .pause-box .main { font-size: 20px; font-weight: 700; color: #404040; letter-spacing: 4px; }
+  .pause-box .sub { font-size: 12px; color: #606060; margin-top: 8px; }
+  .board {
+    display: grid;
+    gap: 0;
+    width: max-content;
+  }
+  .cell {
+    width: var(--cell);
+    height: var(--cell);
+    background: #bcbcbc;
+    border: 4px outset #bcbcbc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    position: relative;
+    font-weight: 700;
+    font-family: Tahoma, "Segoe UI", "Microsoft Sans Serif", Arial, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .cell.press { border-style: inset; background: #cecece; }
+  .cell.revealed {
+    border: 4px inset #d8d8d8;
+    background: #ececec;
+  }
+  .cell.dead { background: #f00; }
+  .cell .num { font-size: calc(var(--cell) * 0.62); }
+  .cell .n1 { color: #0000ff; }
+  .cell .n2 { color: #008000; }
+  .cell .n3 { color: #ff0000; }
+  .cell .n4 { color: #000080; }
+  .cell .n5 { color: #800000; }
+  .cell .n6 { color: #008080; }
+  .cell .n7 { color: #000000; }
+  .cell .n8 { color: #808080; }
+  .cell .q { color: #808080; font-size: calc(var(--cell) * 0.6); font-weight: 700; }
+  .cell svg.mine { width: 68%; height: 68%; }
+  .cell svg.flag { width: 74%; height: 74%; }
+  .cell .xmark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cell .xmark svg { width: 74%; height: 74%; }
+
+  /* 底部状态栏 */
+  .statusbar.bottom {
+    border-top: 1px solid #808080;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+    color: #000;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  /* ============ 对话框 ============ */
+  .modal {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .modal.open { display: flex; }
+  .dlg {
+    background: #c0c0c0;
+    border: 3px outset #c0c0c0;
+    box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.4);
+    padding: 12px 16px;
+    min-width: 230px;
+    max-width: 90%;
+  }
+  .dlg h3 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dlg p { margin: 4px 0; font-size: 11px; line-height: 1.5; }
+  .dlg .stats { font-size: 11px; margin-top: 6px; color: #000; }
+  .dlg .btns {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .btn98 {
+    background: #c0c0c0;
+    border: 2px outset #c0c0c0;
+    font-size: 11px;
+    padding: 4px 16px;
+    cursor: default;
+    color: #000;
+  }
+  .btn98:active { border-style: inset; }
+  .dlg label { font-size: 11px; display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .dlg input {
+    width: 52px;
+    border: 2px inset #c0c0c0;
+    background: #fff;
+    font-size: 11px;
+    padding: 2px 4px;
+    font-family: inherit;
+  }
+</style>
+</head>
+<body>
+
+<div class="win" id="win">
+
+  <!-- 标题栏 -->
+  <div class="titlebar">
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <g stroke="#000" stroke-width="1.3" stroke-linecap="round">
+        <line x1="10" y1="0.5" x2="10" y2="3.2"/><line x1="10" y1="16.8" x2="10" y2="19.5"/>
+        <line x1="0.5" y1="10" x2="3.2" y2="10"/><line x1="16.8" y1="10" x2="19.5" y2="10"/>
+        <line x1="3.4" y1="3.4" x2="5.4" y2="5.4"/><line x1="14.6" y1="14.6" x2="16.6" y2="16.6"/>
+        <line x1="3.4" y1="16.6" x2="5.4" y2="14.6"/><line x1="14.6" y1="5.4" x2="16.6" y2="3.4"/>
+      </g>
+      <circle cx="10" cy="10" r="6.2" fill="#000"/>
+      <circle cx="7.8" cy="7.8" r="1.8" fill="#fff" opacity="0.55"/>
+    </svg>
+    <span>扫雷</span>
+  </div>
+
+  <!-- 菜单栏 -->
+  <nav class="menubar">
+    <div class="menu">
+      <button class="menu-btn" id="mGame" type="button">游戏(G)</button>
+      <div class="menu-pop" id="popGame">
+        <button class="menu-item" type="button" data-act="new"><span class="chk"></span>开局<span class="short">F2</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-act="diff" data-diff="beginner"><span class="chk"></span>初级</button>
+        <button class="menu-item" type="button" data-act="diff" data-diff="intermediate"><span class="chk"></span>中级</button>
+        <button class="menu-item" type="button" data-act="diff" data-diff="expert"><span class="chk"></span>高级</button>
+        <button class="menu-item" type="button" data-act="custom"><span class="chk"></span>自定义…</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-act="pause"><span class="chk"></span>暂停<span class="short">P</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-act="size" data-size="small"><span class="chk"></span>小格子</button>
+        <button class="menu-item" type="button" data-act="size" data-size="medium"><span class="chk"></span>中格子</button>
+        <button class="menu-item" type="button" data-act="size" data-size="large"><span class="chk"></span>大格子</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-btn" id="mHelp" type="button">帮助(H)</button>
+      <div class="menu-pop" id="popHelp">
+        <button class="menu-item" type="button" data-act="about"><span class="chk"></span>关于扫雷…</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 雷数 | 笑脸 | 计时 -->
+  <div class="statusbar">
+    <div class="led" id="counter" aria-hidden="true"></div>
+    <div class="spacer"></div>
+    <button class="face" id="face" type="button" aria-label="重新开始"></button>
+    <div class="spacer"></div>
+    <div class="led" id="timer" aria-hidden="true"></div>
+    <button class="status-btn" id="btnPause" type="button">暂停</button>
+  </div>
+
+  <!-- 棋盘 -->
+  <div class="board-wrap" id="boardWrap">
+    <div class="board" id="board"></div>
+    <div class="pause-overlay" id="pauseOverlay">
+      <div class="pause-box">
+        <div class="main">已暂停</div>
+        <div class="sub">按 P 或点击"继续"恢复</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部提示 -->
+  <div class="statusbar bottom"><span id="hint">单击方块以揭开；右键或长按插旗；双击数字可扫雷。按 F2 重新开始。</span></div>
+
+  <!-- 结束对话框 -->
+  <div class="modal" id="dlgEnd">
+    <div class="dlg">
+      <h3 id="endTitle">胜利</h3>
+      <p id="endBody"></p>
+      <div class="stats" id="endStats"></div>
+      <div class="btns">
+        <button class="btn98" type="button" id="endAgain">再来一局</button>
+        <button class="btn98" type="button" id="endClose">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自定义对话框 -->
+  <div class="modal" id="dlgCustom">
+    <div class="dlg">
+      <h3>自定义雷区</h3>
+      <label>高度（9-24）<input type="number" id="cRows" min="9" max="24"></label>
+      <label>宽度（9-30）<input type="number" id="cCols" min="9" max="30"></label>
+      <label>雷数（1-雷区格数-9）<input type="number" id="cMines" min="1"></label>
+      <p id="customNote" style="color:#800000;"></p>
+      <div class="btns">
+        <button class="btn98" type="button" id="customOk">确定</button>
+        <button class="btn98" type="button" id="customCancel">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关于对话框 -->
+  <div class="modal" id="dlgAbout">
+    <div class="dlg">
+      <h3>
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <g stroke="#000" stroke-width="1.3" stroke-linecap="round">
+            <line x1="10" y1="0.5" x2="10" y2="3.2"/><line x1="10" y1="16.8" x2="10" y2="19.5"/>
+            <line x1="0.5" y1="10" x2="3.2" y2="10"/><line x1="16.8" y1="10" x2="19.5" y2="10"/>
+            <line x1="3.4" y1="3.4" x2="5.4" y2="5.4"/><line x1="14.6" y1="14.6" x2="16.6" y2="16.6"/>
+            <line x1="3.4" y1="16.6" x2="5.4" y2="14.6"/><line x1="14.6" y1="5.4" x2="16.6" y2="3.4"/>
+          </g>
+          <circle cx="10" cy="10" r="6.2" fill="#000"/>
+          <circle cx="7.8" cy="7.8" r="1.8" fill="#fff" opacity="0.55"/>
+        </svg>
+        关于扫雷
+      </h3>
+      <p>本游戏完整复刻经典 Windows 扫雷的玩法与界面：</p>
+      <p>左键揭开方块；右键（触屏长按）在旗标、问号之间切换；双击数字或中键可扫雷；首次点击必定安全。</p>
+      <p>数字表示周围八格的地雷数。排除全部地雷即获胜，踩中地雷即失败。按 F2 或点击笑脸随时开局。</p>
+      <p>中途有事可点击"暂停"按钮或按 P 键暂停，计时冻结，回来继续即可。</p>
+      <p>难度：初级 9x9-10 雷；中级 16x16-40 雷；高级 30x16-99 雷；支持自定义雷区。</p>
+      <div class="btns">
+        <button class="btn98" type="button" id="aboutOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+/* ================= 常量与全局状态 ================= */
+var DIFFS = {
+  beginner:      { label: '初级', rows: 9,  cols: 9,  mines: 10, key: 'beginner' },
+  intermediate: { label: '中级', rows: 16, cols: 16, mines: 40, key: 'intermediate' },
+  expert:       { label: '高级', rows: 16, cols: 30, mines: 99, key: 'expert' }
+};
+
+var cfg = DIFFS.beginner;          // 当前难度配置
+var cells = [];                    // 扁平格子数组
+var rows = 0, cols = 0, mineCount = 0;
+var state = 'ready';               // ready | playing | won | lost
+var paused = false;                // 手动暂停
+var elapsed = 0;
+var timerId = null;
+var timerPaused = false;
+var cellPx = 28;
+var activePress = null;            // { idx, longPressed, x, y }
+var lastTap = { idx: -1, t: 0 };   // 双击扫雷检测
+var longTimer = null;
+var isCoarse = window.matchMedia('(pointer: coarse)').matches;
+
+/* ================= DOM 引用 ================= */
+var boardEl = document.getElementById('board');
+var counterEl = document.getElementById('counter');
+var timerEl = document.getElementById('timer');
+var faceEl = document.getElementById('face');
+var hintEl = document.getElementById('hint');
+var pauseOverlay = document.getElementById('pauseOverlay');
+var btnPause = document.getElementById('btnPause');
+var dlgEnd = document.getElementById('dlgEnd');
+var dlgCustom = document.getElementById('dlgCustom');
+var dlgAbout = document.getElementById('dlgAbout');
+
+/* ================= 内联图形（SVG，不用 emoji） ================= */
+var SVG_MINE =
+  '<svg class="mine" viewBox="0 0 20 20" aria-hidden="true">' +
+  '<g stroke="#000" stroke-width="1.4" stroke-linecap="round">' +
+  '<line x1="10" y1="0.5" x2="10" y2="3.2"/><line x1="10" y1="16.8" x2="10" y2="19.5"/>' +
+  '<line x1="0.5" y1="10" x2="3.2" y2="10"/><line x1="16.8" y1="10" x2="19.5" y2="10"/>' +
+  '<line x1="3.4" y1="3.4" x2="5.4" y2="5.4"/><line x1="14.6" y1="14.6" x2="16.6" y2="16.6"/>' +
+  '<line x1="3.4" y1="16.6" x2="5.4" y2="14.6"/><line x1="14.6" y1="5.4" x2="16.6" y2="3.4"/>' +
+  '</g><circle cx="10" cy="10" r="6.2" fill="#000"/>' +
+  '<circle cx="7.8" cy="7.8" r="1.8" fill="#fff" opacity="0.55"/></svg>';
+
+var SVG_FLAG =
+  '<svg class="flag" viewBox="0 0 14 20" aria-hidden="true">' +
+  '<line x1="4" y1="0.5" x2="4" y2="19.5" stroke="#000" stroke-width="1.5"/>' +
+  '<path d="M4 1.6 L13 3.6 L4 8 Z" fill="#e20000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/></svg>';
+
+var SVG_X =
+  '<svg viewBox="0 0 16 16" aria-hidden="true">' +
+  '<path d="M2.5 2.5 L13.5 13.5 M13.5 2.5 L2.5 13.5" stroke="#e20000" stroke-width="2.6" stroke-linecap="round"/></svg>';
+
+var SVG_CHECK =
+  '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">' +
+  '<path d="M1.5 6.5 L4.5 9.5 L10.5 2.5" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+var FACES = {
+  normal:
+    '<svg viewBox="0 0 20 20" width="30" height="30" aria-hidden="true">' +
+    '<circle cx="10" cy="10" r="9" fill="#ffcf00" stroke="#000" stroke-width="1.1"/>' +
+    '<circle cx="6.5" cy="7.6" r="1.4" fill="#000"/><circle cx="13.5" cy="7.6" r="1.4" fill="#000"/>' +
+    '<path d="M6.5 12.2 Q10 15.8 13.5 12.2" stroke="#000" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>',
+  press:
+    '<svg viewBox="0 0 20 20" width="30" height="30" aria-hidden="true">' +
+    '<circle cx="10" cy="10" r="9" fill="#ffcf00" stroke="#000" stroke-width="1.1"/>' +
+    '<circle cx="6.5" cy="7.2" r="1.4" fill="#000"/><circle cx="13.5" cy="7.2" r="1.4" fill="#000"/>' +
+    '<ellipse cx="10" cy="13.8" rx="1.9" ry="2.3" fill="#000"/></svg>',
+  won:
+    '<svg viewBox="0 0 20 20" width="30" height="30" aria-hidden="true">' +
+    '<circle cx="10" cy="10" r="9" fill="#ffcf00" stroke="#000" stroke-width="1.1"/>' +
+    '<rect x="4.6" y="6.2" width="5.2" height="3.4" rx="0.8" fill="#000"/>' +
+    '<rect x="10.2" y="6.2" width="5.2" height="3.4" rx="0.8" fill="#000"/>' +
+    '<path d="M6.5 12.2 Q10 15.8 13.5 12.2" stroke="#000" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>',
+  lost:
+    '<svg viewBox="0 0 20 20" width="30" height="30" aria-hidden="true">' +
+    '<circle cx="10" cy="10" r="9" fill="#ffcf00" stroke="#000" stroke-width="1.1"/>' +
+    '<g stroke="#000" stroke-width="1.5" stroke-linecap="round">' +
+    '<line x1="4.9" y1="5.9" x2="8.1" y2="9.1"/><line x1="8.1" y1="5.9" x2="4.9" y2="9.1"/>' +
+    '<line x1="11.9" y1="5.9" x2="15.1" y2="9.1"/><line x1="15.1" y1="5.9" x2="11.9" y2="9.1"/></g>' +
+    '<path d="M6.5 14.6 Q10 11.2 13.5 14.6" stroke="#000" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>'
+};
+
+/* ================= 7 段数码管 ================= */
+var SEG_RECTS = {
+  a: { x: 3,   y: 1.5, w: 14, h: 4 },
+  b: { x: 14.6, y: 4,   w: 4,  h: 13 },
+  g: { x: 3,   y: 15,  w: 14, h: 4 },
+  f: { x: 1.4, y: 4,   w: 4,  h: 13 },
+  e: { x: 1.4, y: 18,  w: 4,  h: 13 },
+  c: { x: 14.6, y: 18, w: 4,  h: 13 },
+  d: { x: 3,   y: 31,  w: 14, h: 4 }
+};
+var SEG_ORDER = ['a', 'b', 'g', 'f', 'e', 'c', 'd'];
+var DIGITS = {
+  '0': ['a', 'b', 'c', 'd', 'e', 'f'],
+  '1': ['b', 'c'],
+  '2': ['a', 'b', 'g', 'e', 'd'],
+  '3': ['a', 'b', 'g', 'c', 'd'],
+  '4': ['f', 'g', 'b', 'c'],
+  '5': ['a', 'f', 'g', 'c', 'd'],
+  '6': ['a', 'f', 'g', 'e', 'c', 'd'],
+  '7': ['a', 'b', 'c'],
+  '8': ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+  '9': ['a', 'b', 'c', 'd', 'f', 'g'],
+  '-': ['g']
+};
+
+function segSVG(segList) {
+  var lit = {};
+  segList.forEach(function (s) { lit[s] = true; });
+  var body = SEG_ORDER.map(function (name) {
+    var r = SEG_RECTS[name];
+    var fill = lit[name] ? '#ff1a1a' : '#4a0000';
+    return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="1.4" fill="' + fill + '"/>';
+  }).join('');
+  return '<svg viewBox="0 0 20 36" aria-hidden="true">' + body + '</svg>';
+}
+
+function renderLED(el, value, mode) {
+  var v = Math.max(-99, Math.min(999, value));
+  var s;
+  if (mode === 'timer') {
+    s = String(v).padStart(3, '0');
+  } else {
+    s = String(v).padStart(3, ' ');
+  }
+  el.innerHTML = s.split('').map(function (ch) {
+    return segSVG(DIGITS[ch] || []);
+  }).join('');
+}
+
+/* ================= 工具 ================= */
+function idx(r, c) { return r * cols + c; }
+
+function neighbors(r, c) {
+  var out = [];
+  for (var dr = -1; dr <= 1; dr++) {
+    for (var dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      var nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) out.push(idx(nr, nc));
+    }
+  }
+  return out;
+}
+
+function bestKey() { return cfg.key ? 'ms_best_' + cfg.key : null; }
+
+function loadBest() {
+  var k = bestKey();
+  if (!k) return null;
+  try { return localStorage.getItem(k) !== null ? parseInt(localStorage.getItem(k), 10) : null; }
+  catch (e) { return null; }
+}
+function saveBest(t) {
+  var k = bestKey();
+  if (!k) return;
+  try { localStorage.setItem(k, String(t)); } catch (e) { /* 隐私模式忽略 */ }
+}
+
+/* ================= 新局 ================= */
+var SIZE_MAP = {
+  small:  { d: 30, t: 42 },
+  medium: { d: 40, t: 48 },
+  large:  { d: 50, t: 58 }
+};
+function getSizePref() {
+  try {
+    var v = localStorage.getItem('ms_cellsize');
+    if (v && SIZE_MAP[v]) return v;
+  } catch (e) { /* 忽略 */ }
+  return 'medium';
+}
+var sizeKey = getSizePref();
+
+function fitBoard() {
+  var avail = Math.min(document.documentElement.clientWidth - 56, 1500);
+  var m = SIZE_MAP[sizeKey];
+  var base = isCoarse ? m.t : m.d;
+  var minPx = isCoarse ? 34 : 24;
+  var px = Math.floor(avail / Math.max(cfg.cols, 1));
+  cellPx = Math.max(minPx, Math.min(base, px));
+  document.documentElement.style.setProperty('--cell', cellPx + 'px');
+}
+
+function newGame(conf) {
+  cfg = conf;
+  closeAllDialogs();
+  state = 'ready';
+  paused = false;
+  pauseOverlay.classList.remove('open');
+  btnPause.textContent = '暂停';
+  elapsed = 0;
+  stopTimer();
+  timerPaused = false;
+  activePress = null;
+  lastTap = { idx: -1, t: 0 };
+  if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+
+  rows = cfg.rows;
+  cols = cfg.cols;
+  mineCount = cfg.mines;
+
+  boardEl.innerHTML = '';
+  boardEl.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cellPx + 'px)';
+
+  cells = [];
+  for (var i = 0; i < rows * cols; i++) {
+    var el = document.createElement('div');
+    el.className = 'cell';
+    boardEl.appendChild(el);
+    cells.push({ mine: false, revealed: false, shown: false, wrong: false, fatal: false, flag: 0, n: 0, el: el });
+  }
+
+  setFace('normal');
+  renderLED(counterEl, mineCount, 'counter');
+  renderLED(timerEl, 0, 'timer');
+  hintEl.textContent = '单击方块以揭开；右键或长按插旗；双击数字可扫雷。按 F2 重新开始。';
+  updateMenuChecks();
+}
+
+function placeMines(excludeIdx) {
+  // 首次点击的格子及其周围 8 格保证无雷，确保开局即可连锁展开一片区域
+  var safe = {};
+  safe[excludeIdx] = true;
+  var er = Math.floor(excludeIdx / cols), ec = excludeIdx % cols;
+  var safeNs = neighbors(er, ec);
+  for (var q = 0; q < safeNs.length; q++) safe[safeNs[q]] = true;
+
+  var pool = [];
+  for (var i = 0; i < rows * cols; i++) {
+    if (!safe[i]) pool.push(i);
+  }
+  // Fisher-Yates 部分洗牌，取前 mines 个
+  for (var j = 0; j < mineCount; j++) {
+    var pick = j + Math.floor(Math.random() * (pool.length - j));
+    var tmp = pool[j]; pool[j] = pool[pick]; pool[pick] = tmp;
+  }
+  for (var k = 0; k < mineCount; k++) {
+    cells[pool[k]].mine = true;
+  }
+  // 计算相邻雷数
+  for (var r = 0; r < rows; r++) {
+    for (var c = 0; c < cols; c++) {
+      var ce = cells[idx(r, c)];
+      if (ce.mine) continue;
+      var ns = neighbors(r, c);
+      ce.n = 0;
+      for (var t = 0; t < ns.length; t++) {
+        if (cells[ns[t]].mine) ce.n++;
+      }
+    }
+  }
+}
+
+/* ================= 渲染格子 ================= */
+function syncCell(i) {
+  var c = cells[i];
+  var cls = 'cell';
+  var inner = '';
+  if (c.shown) {
+    cls += ' revealed';
+    if (c.fatal) cls += ' dead';
+    inner = SVG_MINE;
+    if (c.wrong) inner += '<span class="xmark">' + SVG_X + '</span>';
+  } else if (c.revealed) {
+    cls += ' revealed';
+    if (c.n > 0) inner = '<span class="num n' + c.n + '">' + c.n + '</span>';
+  } else {
+    if (c.flag === 1) inner = SVG_FLAG;
+    else if (c.flag === 2) inner = '<span class="q">?</span>';
+  }
+  c.el.className = cls;
+  c.el.innerHTML = inner;
+}
+
+function renderAll() {
+  for (var i = 0; i < cells.length; i++) syncCell(i);
+}
+
+/* ================= 核心玩法 ================= */
+function open(idx) {
+  var stack = [idx];
+  while (stack.length) {
+    var i = stack.pop();
+    var c = cells[i];
+    if (c.revealed || c.mine) continue;
+    c.revealed = true;
+    if (c.n === 0) {
+      var r = Math.floor(i / cols), cc = i % cols;
+      var ns = neighbors(r, cc);
+      for (var t = 0; t < ns.length; t++) {
+        var nb = cells[ns[t]];
+        if (!nb.revealed && !nb.mine && nb.flag !== 1) stack.push(ns[t]);
+      }
+    }
+  }
+}
+
+function reveal(i) {
+  if (state !== 'ready' && state !== 'playing') return;
+  if (cells[i].flag === 1) return; // 旗标保护
+  if (state === 'ready') {
+    placeMines(i);
+    state = 'playing';
+    startTimer();
+  }
+  if (cells[i].mine) { lose(i); return; }
+  open(i);
+  renderAll();
+  if (checkWin()) win();
+}
+
+function checkWin() {
+  for (var i = 0; i < cells.length; i++) {
+    if (!cells[i].mine && !cells[i].revealed) return false;
+  }
+  return true;
+}
+
+function win() {
+  state = 'won';
+  stopTimer();
+  for (var i = 0; i < cells.length; i++) {
+    if (cells[i].mine) { cells[i].flag = 1; cells[i].revealed = false; cells[i].shown = false; }
+  }
+  renderAll();
+  renderLED(counterEl, 0, 'counter');
+  setFace('won');
+  hintEl.textContent = '你赢了！用时 ' + elapsed + ' 秒。';
+
+  var best = loadBest();
+  var isRecord = (best === null || elapsed < best);
+  if (isRecord) saveBest(elapsed);
+
+  var stats = '难度：' + cfg.label + '；用时：' + elapsed + ' 秒';
+  if (best !== null && !isRecord) stats += '；最佳纪录：' + best + ' 秒';
+  document.getElementById('endTitle').textContent = '胜利';
+  document.getElementById('endBody').textContent = '恭喜！你排除了全部地雷。';
+  document.getElementById('endStats').textContent = stats + (isRecord && best !== null ? '（刷新纪录！）' : '');
+  setTimeout(function () { dlgEnd.classList.add('open'); }, 450);
+}
+
+function lose(fatalIdx) {
+  state = 'lost';
+  stopTimer();
+  for (var i = 0; i < cells.length; i++) {
+    var c = cells[i];
+    if (c.mine) {
+      if (c.flag === 1) { c.shown = false; continue; }      // 正确旗标保留
+      c.shown = true;                                        // 显示地雷
+      c.fatal = (i === fatalIdx);
+      c.wrong = false;
+    } else if (c.flag === 1) {                               // 误标：地雷打叉
+      c.shown = true;
+      c.wrong = true;
+      c.fatal = false;
+    }
+  }
+  renderAll();
+  setFace('lost');
+  hintEl.textContent = '游戏结束。按 F2 或点击笑脸重新开始。';
+
+  var best = loadBest();
+  var stats = '难度：' + cfg.label + '；用时：' + elapsed + ' 秒';
+  if (best !== null) stats += '；最佳纪录：' + best + ' 秒';
+  document.getElementById('endTitle').textContent = '失败';
+  document.getElementById('endBody').textContent = '很遗憾，你踩到了地雷。';
+  document.getElementById('endStats').textContent = stats;
+  setTimeout(function () { dlgEnd.classList.add('open'); }, 450);
+}
+
+function toggleFlag(i) {
+  if (state === 'won' || state === 'lost') return;
+  var c = cells[i];
+  if (c.revealed || c.shown) return;
+  c.flag = (c.flag + 1) % 3; // 无 -> 旗 -> 问号 -> 无
+  syncCell(i);
+  updateCounter();
+}
+
+function updateCounter() {
+  var flags = 0;
+  for (var i = 0; i < cells.length; i++) if (cells[i].flag === 1) flags++;
+  renderLED(counterEl, mineCount - flags, 'counter');
+}
+
+function chord(i) {
+  if (state !== 'ready' && state !== 'playing') return;
+  var c = cells[i];
+  if (!c.revealed || c.n === 0) return;
+  var r = Math.floor(i / cols), cc = i % cols;
+  var ns = neighbors(r, cc);
+  var flags = 0;
+  for (var t = 0; t < ns.length; t++) if (cells[ns[t]].flag === 1) flags++;
+  if (flags !== c.n) return;
+  // 若存在未标旗的地雷，先引爆
+  for (var t2 = 0; t2 < ns.length; t2++) {
+    var nb = cells[ns[t2]];
+    if (nb.mine && !nb.revealed && nb.flag !== 1) { lose(ns[t2]); return; }
+  }
+  for (var t3 = 0; t3 < ns.length; t3++) {
+    var nb2 = cells[ns[t3]];
+    if (!nb2.revealed && nb2.flag !== 1 && !nb2.mine) open(ns[t3]);
+  }
+  renderAll();
+  if (checkWin()) win();
+}
+
+/* ================= 计时 ================= */
+function startTimer() {
+  if (timerId) return;
+  elapsed = 0;
+  renderLED(timerEl, 0, 'timer');
+  timerId = setInterval(function () {
+    if (elapsed < 999) elapsed++;
+    renderLED(timerEl, elapsed, 'timer');
+  }, 1000);
+}
+function stopTimer() {
+  if (timerId) { clearInterval(timerId); timerId = null; }
+}
+function resumeTimer() {
+  if (timerId) return;
+  timerId = setInterval(function () {
+    if (elapsed < 999) elapsed++;
+    renderLED(timerEl, elapsed, 'timer');
+  }, 1000);
+}
+function togglePause() {
+  if (state !== 'playing') return; // 仅进行中可暂停
+  if (paused) {
+    paused = false;
+    timerPaused = false;
+    pauseOverlay.classList.remove('open');
+    btnPause.textContent = '暂停';
+    hintEl.textContent = '已恢复，计时继续。按 P 可随时暂停。';
+    resumeTimer();
+  } else {
+    paused = true;
+    stopTimer();
+    pauseOverlay.classList.add('open');
+    btnPause.textContent = '继续';
+    hintEl.textContent = '已暂停，计时已冻结。按 P 或点击"继续"恢复。';
+  }
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) {
+    if (timerId) { clearInterval(timerId); timerId = null; timerPaused = true; }
+  } else if (timerPaused && state === 'playing') {
+    timerId = setInterval(function () {
+      if (elapsed < 999) elapsed++;
+      renderLED(timerEl, elapsed, 'timer');
+    }, 1000);
+    timerPaused = false;
+  }
+});
+
+/* ================= 笑脸 ================= */
+function setFace(mode) { faceEl.innerHTML = FACES[mode] || FACES.normal; }
+
+/* ================= 指针交互 ================= */
+function cellFromEvent(e) {
+  var rect = boardEl.getBoundingClientRect();
+  var x = e.clientX - rect.left;
+  var y = e.clientY - rect.top;
+  var c = Math.floor(x / cellPx);
+  var r = Math.floor(y / cellPx);
+  if (c < 0 || c >= cols || r < 0 || r >= rows) return -1;
+  return idx(r, c);
+}
+
+function clearPress() {
+  if (activePress && cells[activePress.idx]) {
+    cells[activePress.idx].el.classList.remove('press');
+  }
+  activePress = null;
+  if (state === 'playing' || state === 'ready') setFace('normal');
+}
+
+boardEl.addEventListener('pointerdown', function (e) {
+  if (state === 'won' || state === 'lost' || paused) { e.preventDefault(); return; }
+  if (e.button === 1) { // 中键扫雷
+    e.preventDefault();
+    var mi = cellFromEvent(e);
+    if (mi >= 0) chord(mi);
+    return;
+  }
+  if (e.button !== 0) return;
+  var i = cellFromEvent(e);
+  if (i < 0) return;
+  var c = cells[i];
+  if (c.revealed || c.shown) return; // 已揭开：按下不做任何事（双击/中键扫雷）
+  e.preventDefault();
+  activePress = { idx: i, longPressed: false, x: e.clientX, y: e.clientY };
+  setFace('press');
+  c.el.classList.add('press');
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    longTimer = setTimeout(function () {
+      if (activePress && activePress.idx === i && !activePress.longPressed) {
+        activePress.longPressed = true;
+        toggleFlag(i);
+      }
+    }, 480);
+  }
+});
+
+boardEl.addEventListener('pointermove', function (e) {
+  if (!activePress) return;
+  var dx = e.clientX - activePress.x;
+  var dy = e.clientY - activePress.y;
+  if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+    if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+  }
+  var ni = cellFromEvent(e);
+  var old = cells[activePress.idx];
+  if (old) old.el.classList.remove('press');
+  if (ni >= 0 && !cells[ni].revealed && !cells[ni].shown) {
+    activePress.idx = ni;
+    cells[ni].el.classList.add('press');
+  } else {
+    activePress.idx = -1;
+  }
+});
+
+function onPointerUp(e) {
+  if (e.button !== 0 && e.button !== undefined) { return; }
+  if (!activePress) return;
+  if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+  var press = activePress;
+  var wasLong = press.longPressed;
+  var i = press.idx;
+  clearPress();
+  if (wasLong || i < 0) return;
+
+  var c = cells[i];
+  if (c.revealed) {
+    // 双击/快速双击：扫雷
+    var now = Date.now();
+    if (lastTap.idx === i && now - lastTap.t < 350) { chord(i); }
+    else lastTap = { idx: i, t: now };
+    return;
+  }
+  if (c.flag === 1) return; // 旗标
+  reveal(i);
+  if (state === 'playing') setFace('normal');
+}
+boardEl.addEventListener('pointerup', onPointerUp);
+boardEl.addEventListener('pointercancel', function (e) {
+  if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+  clearPress();
+});
+
+boardEl.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+  if (state === 'won' || state === 'lost' || paused) return;
+  var i = cellFromEvent(e);
+  if (i >= 0 && !cells[i].revealed && !cells[i].shown) toggleFlag(i);
+});
+
+boardEl.addEventListener('dblclick', function (e) {
+  e.preventDefault();
+  if (paused) return;
+  var i = cellFromEvent(e);
+  if (i >= 0) chord(i);
+});
+
+/* 悬停提示 */
+boardEl.addEventListener('pointerover', function (e) {
+  if (state === 'won' || state === 'lost' || paused) return;
+  var i = cellFromEvent(e);
+  if (i < 0) return;
+  var c = cells[i];
+  if (c.flag === 1) hintEl.textContent = '旗标表示此处有地雷。右键可清除。';
+  else if (c.flag === 2) hintEl.textContent = '问号表示不确定。右键继续切换。';
+  else if (c.revealed && c.n > 0) hintEl.textContent = '数字 ' + c.n + ' 表示周围 ' + c.n + ' 个地雷。双击或中键可扫雷。';
+  else if (c.revealed) hintEl.textContent = '此处周围没有地雷。';
+  else hintEl.textContent = '单击方块以揭开；右键或长按插旗。';
+});
+
+/* ================= 菜单 ================= */
+var popGame = document.getElementById('popGame');
+var popHelp = document.getElementById('popHelp');
+var menuBtnGame = document.getElementById('mGame');
+var menuBtnHelp = document.getElementById('mHelp');
+
+function closeMenus() {
+  popGame.classList.remove('open');
+  popHelp.classList.remove('open');
+  menuBtnGame.classList.remove('open');
+  menuBtnHelp.classList.remove('open');
+}
+
+menuBtnGame.addEventListener('click', function (e) {
+  e.stopPropagation();
+  var open = popGame.classList.toggle('open');
+  menuBtnGame.classList.toggle('open', open);
+  popHelp.classList.remove('open');
+  menuBtnHelp.classList.remove('open');
+});
+menuBtnHelp.addEventListener('click', function (e) {
+  e.stopPropagation();
+  var open = popHelp.classList.toggle('open');
+  menuBtnHelp.classList.toggle('open', open);
+  popGame.classList.remove('open');
+  menuBtnGame.classList.remove('open');
+});
+document.addEventListener('click', closeMenus);
+
+function updateMenuChecks() {
+  var items = popGame.querySelectorAll('.menu-item[data-act="diff"]');
+  for (var i = 0; i < items.length; i++) {
+    items[i].querySelector('.chk').innerHTML =
+      (cfg.key && items[i].getAttribute('data-diff') === cfg.key) ? SVG_CHECK : '';
+  }
+  var sizes = popGame.querySelectorAll('.menu-item[data-act="size"]');
+  for (var s = 0; s < sizes.length; s++) {
+    sizes[s].querySelector('.chk').innerHTML =
+      (sizes[s].getAttribute('data-size') === sizeKey) ? SVG_CHECK : '';
+  }
+}
+
+popGame.addEventListener('click', function (e) {
+  var btn = e.target.closest('.menu-item');
+  if (!btn) return;
+  var act = btn.getAttribute('data-act');
+  if (act === 'new') newGame(cfg);
+  else if (act === 'diff') {
+    var key = btn.getAttribute('data-diff');
+    newGame(DIFFS[key]);
+  } else if (act === 'custom') openCustom();
+  else if (act === 'pause') togglePause();
+  else if (act === 'size') {
+    sizeKey = btn.getAttribute('data-size');
+    try { localStorage.setItem('ms_cellsize', sizeKey); } catch (e) { /* 忽略 */ }
+    fitBoard();
+    newGame(cfg);
+  }
+  closeMenus();
+  e.stopPropagation();
+});
+
+popHelp.addEventListener('click', function (e) {
+  var btn = e.target.closest('.menu-item');
+  if (btn && btn.getAttribute('data-act') === 'about') openAbout();
+  closeMenus();
+  e.stopPropagation();
+});
+
+/* ================= 对话框 ================= */
+function closeAllDialogs() {
+  dlgEnd.classList.remove('open');
+  dlgCustom.classList.remove('open');
+  dlgAbout.classList.remove('open');
+}
+
+function openCustom() {
+  document.getElementById('cRows').value = rows;
+  document.getElementById('cCols').value = cols;
+  document.getElementById('cMines').value = mineCount;
+  document.getElementById('customNote').textContent = '';
+  dlgCustom.classList.add('open');
+  document.getElementById('cRows').focus();
+}
+function openAbout() { dlgAbout.classList.add('open'); }
+
+document.getElementById('customOk').addEventListener('click', function () {
+  var r = parseInt(document.getElementById('cRows').value, 10);
+  var c = parseInt(document.getElementById('cCols').value, 10);
+  var m = parseInt(document.getElementById('cMines').value, 10);
+  r = isNaN(r) ? 9 : Math.max(9, Math.min(24, r));
+  c = isNaN(c) ? 9 : Math.max(9, Math.min(30, c));
+  var maxMines = r * c - 9;
+  m = isNaN(m) ? 10 : Math.max(1, Math.min(maxMines, m));
+  var note = document.getElementById('customNote');
+  if (m >= maxMines) {
+    note.textContent = '雷数过多，已调整为 ' + maxMines + '。';
+  }
+  dlgCustom.classList.remove('open');
+  newGame({ label: '自定义 (' + r + 'x' + c + ', ' + m + ' 雷)', rows: r, cols: c, mines: m, key: null });
+});
+document.getElementById('customCancel').addEventListener('click', function () { dlgCustom.classList.remove('open'); });
+document.getElementById('endAgain').addEventListener('click', function () { newGame(cfg); });
+document.getElementById('endClose').addEventListener('click', function () { dlgEnd.classList.remove('open'); });
+document.getElementById('aboutOk').addEventListener('click', function () { dlgAbout.classList.remove('open'); });
+
+faceEl.addEventListener('click', function () { newGame(cfg); });
+btnPause.addEventListener('click', togglePause);
+
+/* ================= 键盘 ================= */
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'F2') { e.preventDefault(); newGame(cfg); }
+  else if (e.key === 'Escape') {
+    if (paused) togglePause();
+    else { closeMenus(); closeAllDialogs(); }
+  }
+  else if (e.key === 'p' || e.key === 'P') { togglePause(); }
+});
+
+/* ================= 启动 ================= */
+fitBoard();
+window.addEventListener('resize', function () {
+  fitBoard();
+  boardEl.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cellPx + 'px)';
+});
+newGame(cfg);
+</script>
+</body>
+</html>
